@@ -1,12 +1,10 @@
-
-ASCICITY.html
-
-100%
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>ASCII CITY - Tokyo Edition</title>
+<title>BALLISTIC.EXE</title>
+<meta name="claude:search" content="BALLISTIC.EXE is a first-person ASCII shooting simulator inside a procedural city. Take requests to hit steel plates at long range while compensating for bullet drop, wind and Earth rotation with a mil-dot scope, turret dials and a laser rangefinder. Green phosphor CRT look, inspired by the game Ballistic.exe.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   html,body{margin:0;padding:0;background:#000;overflow:hidden;height:100%;width:100%;}
   #wrap{position:relative;width:100vw;height:100vh;background:#000;}
@@ -28,17 +26,19 @@ ASCICITY.html
   }
   #startScreen h1{font-size:32px;letter-spacing:6px;margin:0 0 10px;color:#ffe36b;}
   #startScreen p{margin:4px;font-size:13px;color:#8ff0b8;}
+#wrap::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;background:repeating-linear-gradient(0deg,rgba(0,0,0,.2) 0 1px,transparent 1px 3px),radial-gradient(ellipse at center,transparent 60%,rgba(0,0,0,.6))}
+#hud,#hint{z-index:4}
 </style>
 </head>
 <body>
 <div id="wrap">
   <canvas id="c"></canvas>
   <div id="hud"></div>
-  <div id="hint">WASD move &nbsp;|&nbsp; MOUSE / arrow keys look &nbsp;|&nbsp; click canvas to lock mouse</div>
+  <div id="hint">LMB fire | RMB scope | 1-4 cartridge | [ ] elev | ; ' wind | R laser | SHIFT breath | F reload | P phosphor</div>
   <div id="startScreen">
-    <h1>A S C I I &nbsp; C I T Y</h1>
-    <p>procedurally generated infinite metropolis</p>
-    <p style="margin-top:16px; border: 1px solid #ffe36b; padding: 6px 12px;">click to enter</p>
+    <h1>B A L L I S T I C . E X E</h1>
+    <p>MK LAB VI // DECLASSIFIED BALLISTICS SIMULATION</p><p>LMB fire &middot; RMB scope &middot; wheel zoom &middot; SHIFT hold breath &middot; R laser</p><p>1-4 cartridge &middot; [ ] elevation dial &middot; ; ' windage dial &middot; WASD move</p><p>F reload &middot; P phosphor monitor &middot; 0 zero dials</p><p>No mouse lock? Arrows look, SPACE fire, Q scope</p>
+    <p style="margin-top:16px; border: 1px solid #ffe36b; padding: 6px 12px;">[ execute program ]</p>
   </div>
 </div>
 
@@ -53,13 +53,13 @@ let COLS = 120, ROWS = 55, CHAR_W = 8, CHAR_H = 14;
 const TARGET_CELL_CSS = 6.0;     
 const MIN_COLS = 100, MAX_COLS = 220;
 const MIN_ROWS = 45, MAX_ROWS = 90;
-const FOV = 1.15;
+let FOV = 1.15, ZOOM = 1, VK = 60;
 const MAX_DIST = 52;             
-let BASE_HORIZON = ROWS * 0.52;
+let BASE_HORIZON = ROWS * 0.5;
 const MOVE_SPEED = 3.6;
 const TURN_SPEED = 2.4;
 const MOUSE_SENS = 0.0022;
-const PITCH_MAX = 0.9;
+const PITCH_MAX = 0.5;
 const HEIGHT_SCALE = 4.1;      
 const RESPAWN_RADIUS = 50;      
 const SPAWN_RADIUS = 28;
@@ -81,9 +81,9 @@ function resizeCanvas(){
   ROWS = Math.max(MIN_ROWS, Math.min(MAX_ROWS, Math.round(cssH / (TARGET_CELL_CSS*1.6))));
   CHAR_W = cssW / COLS;
   CHAR_H = cssH / ROWS;
-  BASE_HORIZON = ROWS * 0.52;
+  BASE_HORIZON = ROWS * 0.5;
 
-  canvas.style.width = cssW + 'px';
+  VK = cssW / 1.15 / CHAR_H; canvas.style.width = cssW + 'px';
   canvas.style.height = cssH + 'px';
   canvas.width = Math.round(cssW * dpr);
   canvas.height = Math.round(cssH * dpr);
@@ -272,11 +272,11 @@ const keys = {};
 window.addEventListener('keydown', e=>{ keys[e.code]=true; if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code)) e.preventDefault(); });
 window.addEventListener('keyup', e=>{ keys[e.code]=false; });
 
-canvas.addEventListener('click', ()=>{ canvas.requestPointerLock(); });
+
 document.addEventListener('mousemove', e=>{
   if(document.pointerLockElement === canvas){
-    player.angle += e.movementX * MOUSE_SENS;
-    player.pitch -= e.movementY * MOUSE_SENS * 1.4;
+    player.angle += e.movementX * MOUSE_SENS / ZOOM;
+    player.pitch -= e.movementY * MOUSE_SENS / ZOOM;
     player.pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, player.pitch));
   }
 });
@@ -310,8 +310,8 @@ function updatePlayer(dt){
   if(fwd || strafe){
     const len = Math.hypot(fwd,strafe) || 1;
     fwd/=len; strafe/=len;
-    const dx = (Math.cos(player.angle)*fwd + Math.cos(player.angle+Math.PI/2)*strafe) * MOVE_SPEED*dt;
-    const dy = (Math.sin(player.angle)*fwd + Math.sin(player.angle+Math.PI/2)*strafe) * MOVE_SPEED*dt;
+    const dx = (Math.cos(player.angle)*fwd + Math.cos(player.angle+Math.PI/2)*strafe) * MOVE_SPEED*dt*(ZOOM>1?0.25:1);
+    const dy = (Math.sin(player.angle)*fwd + Math.sin(player.angle+Math.PI/2)*strafe) * MOVE_SPEED*dt*(ZOOM>1?0.25:1);
     tryMove(dx, dy);
   }
 }
@@ -334,7 +334,7 @@ function dimColor(hex, dist){
   const t = Math.min(Math.max(dist,0) / MAX_DIST, 1);
   const f = Math.max(0, 1 - t*0.82);
   const r = parseInt(hex.substr(1,2),16), g = parseInt(hex.substr(3,2),16), b = parseInt(hex.substr(5,2),16);
-  return `rgb(${(r*f)|0},${(g*f)|0},${(b*f)|0})`;
+  const L=(0.3*r+0.59*g+0.11*b)*f; return `rgb(${(L*0.3)|0},${Math.min(255,L*1.1)|0},${(L*0.5)|0})`;
 }
 
 // ---------------------------------------------------------------
@@ -378,7 +378,7 @@ function castColumn(col){
     const perp = Math.max(0.0001, dist * Math.cos(rayAngle - player.angle));
     if(!firstHitRecorded){ nearestDist[col] = perp; firstHitRecorded = true; }
 
-    const projHeight = (ROWS * cell.height) / (perp * HEIGHT_SCALE);
+    const projHeight = (ROWS * cell.height * ZOOM) / (perp * HEIGHT_SCALE);
     let topRowInt = Math.round(horizonRow - projHeight);
     if(topRowInt < 0) topRowInt = 0;
     if(topRowInt > filledTo) continue;
@@ -389,8 +389,8 @@ function castColumn(col){
       const shadeIdx = Math.min(pal.glyphs.length-1, Math.floor(Math.min(perp/MAX_DIST,1)*pal.glyphs.length));
       const buildingSeed = mapX*97 + mapY*131 + side*7919;
       
-      for(let r = topRowInt; r < filledTo; r++){
-        const worldH = Math.max(0, (horizonRow - r) * perp * HEIGHT_SCALE / ROWS);
+      for(let r = topRowInt; r < Math.min(filledTo,ROWS); r++){
+        const worldH = Math.max(0, (horizonRow - r) * perp * HEIGHT_SCALE / (ROWS*ZOOM));
         const floorUnit = Math.floor(worldH * 1.6);
         const lit = hash2(buildingSeed, floorUnit, 501) < 0.45;
         const ch = lit ? pal.glyphs[Math.max(0, shadeIdx-1)] : pal.glyphs[Math.min(pal.glyphs.length-1, shadeIdx+1)];
@@ -402,7 +402,7 @@ function castColumn(col){
   }
   if(!firstHitRecorded) nearestDist[col] = MAX_DIST + 1;
 
-  for(let r=0; r<filledTo; r++){
+  for(let r=0; r<Math.min(filledTo,ROWS); r++){
     const tw = hash2(col, r, 3) < 0.02 ? '.' : ' ';
     setCell(col, r, tw, '#0b1021');
   }
@@ -414,7 +414,7 @@ function castFloor(){
   
   for(let row = horizonRow; row < ROWS; row++){
     const rowFrac = row - horizonRow + 1;
-    const rowDist = (ROWS*0.42) / rowFrac;
+    const rowDist = (ROWS*0.42*ZOOM) / rowFrac;
     const floorStepX = rowDist*(dirX1-dirX0)/COLS;
     const floorStepY = rowDist*(dirY1-dirY0)/COLS;
     let fx = player.x + rowDist*dirX0;
@@ -504,13 +504,13 @@ function drawSpritesOverlay(){
     if(dist > nearestDist[col] + 0.4) continue;
 
     // Calculate actual screen Y based on floor projection
-    const rowFrac = (ROWS * 0.42) / dist;
+    const rowFrac = (ROWS * 0.42 * ZOOM) / dist;
     const spriteFloorRow = horizonRow - 1 + rowFrac;
     const screenY = spriteFloorRow * CHAR_H;
     const screenX = col * CHAR_W;
 
     // FIX: Dynamically scale font size inversely proportional to distance
-    const fontSize = Math.max(CHAR_H * 0.5, Math.min(300, (CHAR_H * 14) / dist));
+    const fontSize = Math.max(CHAR_H * 0.5, Math.min(300, (CHAR_H * 14 * ZOOM) / dist));
     
     ctx.font = "bold " + Math.floor(fontSize) + "px monospace";
     ctx.textAlign = "center";
@@ -539,7 +539,7 @@ function drawSpritesOverlay(){
       color = '#ffaa44';
     }
 
-    ctx.fillStyle = dimColor(color, dist * 0.7);
+    ctx.fillStyle = tint(dimColor(color, dist * 0.7));
     ctx.fillText(text, screenX, screenY);
   }
 }
@@ -547,8 +547,238 @@ function drawSpritesOverlay(){
 // ---------------------------------------------------------------
 // MAIN GAME LOOP 
 // ---------------------------------------------------------------
+
+// ---------------- BALLISTICS ----------------
+const MPC=10, EYE=1.7, MOA=0.0002909, G=9.81;
+const CART=[{n:'9x19 FMJ',v:360,k:0.0050},{n:'5.56x45',v:940,k:0.0011},{n:'7.62x51',v:830,k:0.00065},{n:'.338 LM',v:915,k:0.00038}];
+let ci=2, zeroAng=0, dE=0, dW=0, zoomLvl=6, rec=0, sx0=0, sy0=0, breath=1, tClock=0, lastFire=-9;
+let wind={x:0,y:0}, windBase={x:0,y:0}, tgt=null, shots=[], marks=[], score=0, nShots=0, nHit=0, req=0, report='READY', lased='---', AC;
+let env={tempC:15,hum:0.5}, mag=5, MAGSIZE=5, reloadT=0, hitCard=null, missCard=null, PHOS=false, brief='awaiting tasking';
+const phosCache={};
+function phos(c){
+  if(phosCache[c]) return phosCache[c];
+  let r=0,g=0,b=0;
+  if(c[0]==='#'){r=parseInt(c.substr(1,2),16);g=parseInt(c.substr(3,2),16);b=parseInt(c.substr(5,2),16);}
+  else{const m=c.match(/(\d+)[, ]+(\d+)[, ]+(\d+)/); if(m){r=+m[1];g=+m[2];b=+m[3];}}
+  const L=Math.min(1,(0.3*r+0.59*g+0.11*b)/255);
+  const out=`rgb(${(L*80)|0},${(70+L*185)|0},${(L*120)|0})`;
+  phosCache[c]=out; return out;
+}
+function tint(c){ return PHOS?phos(c):c; }
+function airDensity(){ return ((101300-0.378*env.hum*2300)/(287*(env.tempC+273.15)))/1.225; }
+function setZoom(z){ZOOM=z;FOV=1.15/z;}
+function step(b,dt,w,cor){
+  const dn=airDensity();
+  const rx=b.vx-(w?wind.x:0), ry=b.vy-(w?wind.y:0), rz=b.vz, sp=Math.hypot(rx,ry,rz), k=CART[ci].k*dn*(b.tumble?3.2:1);
+  let ax=-k*sp*rx, ay=-k*sp*ry, az=-k*sp*rz-G;
+  if(!b.tumble && b.t>0.15 && sp<343){ b.tumble=true; }
+  if(b.tumble){ ax+=(Math.random()-0.5)*60; ay+=(Math.random()-0.5)*60; az+=(Math.random()-0.5)*60; }
+  if(cor){const O=7.292e-5, c=Math.cos(0.7), sn=Math.sin(0.7);
+    ax+=-2*O*(-c*b.vz-sn*b.vy); ay+=-2*O*(sn*b.vx); az+=-2*O*(c*b.vx);
+    const hs=Math.hypot(b.vx,b.vy)||1, rxu=-b.vy/hs, ryu=b.vx/hs;
+    const sd=0.055*b.t*dn;
+    ax+=rxu*sd; ay+=ryu*sd;
+    az+=0.004*(rx*ryu-ry*rxu);
+  }
+  b.vx+=ax*dt; b.vy+=ay*dt; b.vz+=az*dt; b.x+=b.vx*dt; b.y+=b.vy*dt; b.z+=b.vz*dt;
+}
+function solveZero(){
+  const c=CART[ci]; let lo=0, hi=0.05;
+  for(let i=0;i<30;i++){
+    const th=(lo+hi)/2, b={x:0,y:0,z:EYE-0.06,vx:c.v*Math.cos(th),vy:0,vz:c.v*Math.sin(th)};
+    for(let n=0;n<4000&&b.x<100;n++) step(b,0.002,false,false);
+    if(b.z<EYE) lo=th; else hi=th;
+  }
+  zeroAng=(lo+hi)/2;
+}
+function clearLine(ax,ay,bx,by){
+  const n=Math.ceil(Math.hypot(bx-ax,by-ay)*2);
+  for(let i=1;i<n;i++){const t=i/n; if(!isWalkable(Math.floor(ax+(bx-ax)*t),Math.floor(ay+(by-ay)*t))) return false;}
+  return true;
+}
+const BRIEFS=[
+  (r,m)=>`subject ${1+(r*7)%9} requests terminal effect data at ${m} m`,
+  (r,m)=>`verification trial ${r}: plate engagement, ${m} m`,
+  (r,m)=>`inhabitants ask for a ${m} m dispersion sample`,
+  (r,m)=>`tasking #${r}: quantify drift at ${m} m`,
+  (r,m)=>`range certification requested, ${m} m, live fire`];
+function newRequest(){
+  req++;
+  env.tempC=2+Math.random()*26; env.hum=0.3+Math.random()*0.6;
+  const ws=Math.random()*8, wa=Math.random()*6.283; wind.x=Math.cos(wa)*ws; wind.y=Math.sin(wa)*ws;
+  windBase.x=wind.x; windBase.y=wind.y;
+  let D=Math.min(46,6+req*3.2+Math.random()*4);
+  for(let t=0;t<400;t++){
+    if(t%50==49) D*=0.8;
+    const a=player.angle+(Math.random()-0.5), px=player.x+Math.cos(a)*D, py=player.y+Math.sin(a)*D;
+    if(isWalkable(Math.floor(px),Math.floor(py))&&clearLine(player.x,player.y,px,py)){
+      tgt={x:px*MPC,y:py*MPC,z:1.4,r:Math.max(0.3,0.65-0.03*req),nom:Math.round(D*MPC*(0.92+Math.random()*0.16)/10)*10};
+      brief=BRIEFS[(req-1)%BRIEFS.length](req,tgt.nom); return;
+    }
+  }
+  tgt={x:(player.x+Math.cos(player.angle)*3)*MPC,y:(player.y+Math.sin(player.angle)*3)*MPC,z:1.4,r:0.6,nom:30};
+  brief=BRIEFS[(req-1)%BRIEFS.length](req,30);
+}
+function tone(f,dur,vol){try{AC=AC||new AudioContext();const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=f;
+  g.gain.setValueAtTime(vol,AC.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+dur);
+  o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+dur);}catch(e){}}
+function bang(){try{AC=AC||new AudioContext();const n=AC.sampleRate*0.25,bf=AC.createBuffer(1,n,AC.sampleRate),d=bf.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);
+  const s=AC.createBufferSource(),g=AC.createGain();s.buffer=bf;g.gain.value=0.4;s.connect(g).connect(AC.destination);s.start();}catch(e){}}
+function fire(){
+  if(tClock-lastFire<0.45||!tgt||reloadT>0) return;
+  if(mag<=0){report='MAG EMPTY - press F to reload';return;}
+  mag--;
+  lastFire=tClock; nShots++; bang(); tone(520,0.05,0.12);
+  const c=CART[ci], yaw=player.angle+dW*0.25*MOA+(Math.random()-0.5)*0.0006,
+        el=player.pitch+zeroAng+dE*0.25*MOA+(Math.random()-0.5)*0.0006, ce=Math.cos(el);
+  shots.push({x:player.x*MPC,y:player.y*MPC,z:EYE-0.06,vx:c.v*ce*Math.cos(yaw),vy:c.v*ce*Math.sin(yaw),vz:c.v*Math.sin(el),
+    t:0,acc:0,age:0,trail:[],best:{d:1e9,u:0,r:0},x0:player.x*MPC,y0:player.y*MPC,h:player.angle});
+  const k=0.0035+ci*0.0008; player.pitch+=k; rec+=k; player.angle+=(Math.random()-0.5)*0.002;
+}
+function endShot(b,hit){
+  b.done=true; b.age=0; marks.push({x:b.x,y:b.y,z:Math.max(0,b.z),t:2.5});
+  const rng=Math.hypot(tgt.x-b.x0,tgt.y-b.y0), v=Math.hypot(b.vx,b.vy,b.vz);
+  const drop=0.5*G*b.t*b.t, wdr=Math.hypot(windBase.x,windBase.y)*b.t,
+        sd=0.5*0.055*b.t*b.t*airDensity(), co=2*7.292e-5*CART[ci].v*b.t*b.t*0.5;
+  if(hit){
+    nHit++; score+=Math.round(100+rng/2);
+    report=`HIT  ${rng.toFixed(0)} m  TOF ${b.t.toFixed(2)} s  ${v.toFixed(0)} m/s`;
+    hitCard={t:6,lines:[
+      `IMPACT CARD // REQUEST #${req}`,
+      `range ${rng.toFixed(0)} m   TOF ${b.t.toFixed(2)} s   term v ${v.toFixed(0)} m/s`,
+      `gravity drop ${(drop*100).toFixed(0)} cm`,
+      `wind offset ${(wdr*100).toFixed(0)} cm`,
+      `spin drift ${(sd*100).toFixed(1)} cm   coriolis ${(co*100).toFixed(1)} cm`,
+      `air ${env.tempC.toFixed(0)} C  RH ${(env.hum*100)|0}%  density ${(airDensity()*100).toFixed(0)}%`,
+      b.tumble?'round went subsonic and TUMBLED':'round remained supersonic']};
+    tone(1180,0.1,0.2); setTimeout(()=>tone(1560,0.14,0.2),90);
+    newRequest();
+  } else {
+    const q=b.best;
+    report=`MISS ${q.d.toFixed(2)} m: ${Math.abs(q.u).toFixed(2)} ${q.u<0?'LOW':'HIGH'}, ${Math.abs(q.r).toFixed(2)} ${q.r<0?'LEFT':'RIGHT'} (rng ${rng.toFixed(0)} m)`;
+    missCard={t:6,lines:[`MISS DATA // REQUEST #${req}`,
+      `drop ${(drop*100).toFixed(0)} cm | wind ${(wdr*100).toFixed(0)} cm | spin ${(sd*100).toFixed(1)} cm | coriolis ${(co*100).toFixed(1)} cm${b.tumble?' | TUMBLED':''}`]};
+    tone(150,0.18,0.25);
+  }
+}
+function updateBallistics(dt){
+  tClock+=dt;
+  const gust=0.72+0.22*Math.sin(tClock*0.31)+0.12*Math.sin(tClock*0.83+2);
+  wind.x=windBase.x*Math.max(0.2,gust); wind.y=windBase.y*Math.max(0.2,gust);
+  if(reloadT>0){ reloadT-=dt; if(reloadT<=0){ mag=MAGSIZE; report='MAG FULL'; } }
+  if(hitCard){ hitCard.t-=dt; if(hitCard.t<=0) hitCard=null; }
+  if(missCard){ missCard.t-=dt; if(missCard.t<=0) missCard=null; }
+  const hold=keys['ShiftLeft']&&breath>0, A=hold?0.00012:0.0007;
+  breath=keys['ShiftLeft']?Math.max(0,breath-dt/4):Math.min(1,breath+dt/3);
+  const sx=A*(Math.sin(tClock*1.7)+0.5*Math.sin(tClock*3.9)), sy=A*(Math.sin(tClock*1.3+1)+0.5*Math.sin(tClock*4.7));
+  player.angle+=sx-sx0; player.pitch+=sy-sy0; sx0=sx; sy0=sy;
+  const d=rec*Math.min(1,dt*7); rec-=d; player.pitch-=d;
+  player.pitch=Math.max(-PITCH_MAX,Math.min(PITCH_MAX,player.pitch));
+  for(const b of shots){
+    if(b.done){b.age+=dt;continue;}
+    b.acc+=dt;
+    while(b.acc>=0.004&&!b.done){
+      b.acc-=0.004; const p={x:b.x,y:b.y,z:b.z}; step(b,0.004,true,true); b.t+=0.004; b.trail.push([b.x,b.y,b.z]);
+      const ux=b.x-p.x, uy=b.y-p.y, uz=b.z-p.z, L2=ux*ux+uy*uy+uz*uz||1, wx=tgt.x-p.x, wy=tgt.y-p.y, wz=tgt.z-p.z;
+      const tt=Math.max(0,Math.min(1,(wx*ux+wy*uy+wz*uz)/L2)), cx=p.x+ux*tt-tgt.x, cy=p.y+uy*tt-tgt.y, cz=p.z+uz*tt-tgt.z, dd=Math.hypot(cx,cy,cz);
+      if(dd<b.best.d) b.best={d:dd,u:cz,r:-cx*Math.sin(b.h)+cy*Math.cos(b.h)};
+      if(dd<tgt.r){endShot(b,true);break;}
+      if(b.z<0){endShot(b,false);break;}
+      const cell=computeCell(Math.floor(b.x/MPC),Math.floor(b.y/MPC));
+      if(!cell.walkable&&b.z<(cell.height||0)*3.2){endShot(b,false);break;}
+      if(b.t>5||Math.hypot(b.x-b.x0,b.y-b.y0)>MAX_DIST*MPC*1.3){endShot(b,false);break;}
+    }
+  }
+  shots=shots.filter(b=>!b.done||b.age<3);
+  for(const m of marks) m.t-=dt; marks=marks.filter(m=>m.t>0);
+}
+function proj(x,y,z){
+  const dx=x/MPC-player.x, dy=y/MPC-player.y, dc=Math.hypot(dx,dy); let a=Math.atan2(dy,dx)-player.angle;
+  while(a>Math.PI)a-=6.2832; while(a<-Math.PI)a+=6.2832;
+  const el=Math.atan2(z-EYE,dc*MPC);
+  return {c:(0.5+a/FOV)*canvas.clientWidth, r:(horizonRow-el*VK*ZOOM)*CHAR_H, dc, a};
+}
+function tgtVis(){
+  const p=proj(tgt.x,tgt.y,tgt.z), col=Math.floor(p.c/CHAR_W);
+  p.vis=Math.abs(p.a)<FOV/2&&col>=0&&col<COLS&&p.dc<nearestDist[col]+0.4;
+  p.rp=Math.max(3,(tgt.r/(p.dc*MPC))*VK*ZOOM*CHAR_H); return p;
+}
+function lase(){
+  const p=tgtVis(), W=canvas.clientWidth, H=canvas.clientHeight;
+  if(p.vis&&Math.abs(p.c-W/2)<Math.max(6,p.rp)&&Math.abs(p.r-H/2)<Math.max(6,p.rp)) lased=(p.dc*MPC).toFixed(0)+' m (plate)';
+  else {const n=nearestDist[COLS>>1]; lased=n<=MAX_DIST?(n*MPC).toFixed(0)+' m (structure)':'---';}
+}
+function drawBallistics(){
+  const W=canvas.clientWidth, H=canvas.clientHeight, cx=W/2, cy=H/2;
+  ctx.save();
+  for(const b of shots){const T=b.trail, s0=Math.max(0,T.length-40); ctx.fillStyle=tint(b.tumble?'#ff5a3c':'#ffd070');
+    for(let i=s0;i<T.length;i++){const p=proj(T[i][0],T[i][1],T[i][2]); if(Math.abs(p.a)<FOV/2&&p.dc>0.5){ctx.globalAlpha=(i-s0+1)/(T.length-s0);ctx.fillRect(p.c-1,p.r-1,2,2);}}}
+  ctx.strokeStyle=tint('#ffd070');
+  for(const m of marks){const p=proj(m.x,m.y,m.z); if(Math.abs(p.a)<FOV/2){ctx.globalAlpha=m.t/2.5;ctx.beginPath();ctx.arc(p.c,p.r,3+(2.5-m.t)*8,0,6.283);ctx.stroke();}}
+  ctx.globalAlpha=1;
+  if(tgt){const p=tgtVis(); if(p.vis){ctx.strokeStyle=ctx.fillStyle=tint('#ff5a3c');ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(p.c,p.r,p.rp,0,6.283);ctx.stroke();ctx.beginPath();ctx.arc(p.c,p.r,p.rp*0.45,0,6.283);ctx.stroke();ctx.fillRect(p.c-1,p.r-1,2,2);}}
+  ctx.strokeStyle=ctx.fillStyle=tint('#7fffb0'); ctx.lineWidth=1.2;
+  if(ZOOM>1){
+    const R=Math.min(W,H)*0.47; ctx.save(); ctx.fillStyle='#000'; ctx.beginPath(); ctx.rect(0,0,W,H); ctx.moveTo(cx+R,cy); ctx.arc(cx,cy,R,0,6.283); ctx.fill('evenodd'); ctx.restore();
+    ctx.beginPath(); ctx.moveTo(cx-R,cy);ctx.lineTo(cx-8,cy);ctx.moveTo(cx+8,cy);ctx.lineTo(cx+R,cy);ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy-8);ctx.moveTo(cx,cy+8);ctx.lineTo(cx,cy+R);ctx.stroke();
+    const pm=W/FOV/1000;
+    for(let m=1;m<=10;m++)for(const sg of [-1,1]){const o=m*pm*sg, tl=m%5==0?6:3; ctx.fillRect(cx+o-0.7,cy-tl,1.4,tl*2); ctx.fillRect(cx-tl,cy+o-0.7,tl*2,1.4);}
+  } else {ctx.beginPath();ctx.moveTo(cx-8,cy);ctx.lineTo(cx+8,cy);ctx.moveTo(cx,cy-8);ctx.lineTo(cx,cy+8);ctx.stroke();}
+  ctx.restore();
+
+  if(hitCard||missCard){
+    const card=hitCard||missCard;
+    ctx.save(); ctx.globalAlpha=Math.min(1,card.t/1.5);
+    ctx.font='12px monospace'; ctx.textAlign='left'; ctx.textBaseline='top';
+    const lw=Math.max(...card.lines.map(l=>l.length))*7.2+16, lh=card.lines.length*15+12;
+    const bx=W-lw-14, by=64;
+    ctx.fillStyle=PHOS?'rgba(4,20,10,0.85)':'rgba(0,0,0,0.85)';
+    ctx.fillRect(bx,by,lw,lh);
+    ctx.strokeStyle=tint('#ffe36b'); ctx.lineWidth=1; ctx.strokeRect(bx,by,lw,lh);
+    ctx.fillStyle=tint('#7fffb0');
+    card.lines.forEach((l,i)=>ctx.fillText(l,bx+8,by+8+i*15));
+    ctx.restore();
+  }
+}
+function hudText(){
+  const c=CART[ci], ws=Math.hypot(wind.x,wind.y);
+  const rel=Math.atan2(-wind.y,-wind.x)-player.angle, clk=((Math.round(rel*180/Math.PI/30)%12)+12)%12||12;
+  let b=Math.atan2(tgt.y/MPC-player.y,tgt.x/MPC-player.x)-player.angle; while(b>Math.PI)b-=6.2832; while(b<-Math.PI)b+=6.2832;
+  const bd=Math.round(b*180/Math.PI);
+  return `BALLISTIC.EXE // MK LAB VI
+> ${brief}
+REQUEST #${req}: plate ${(tgt.r*2).toFixed(2)} m, range ~${tgt.nom} m
+target bearing ${Math.abs(bd)} deg ${bd<0?'left':'right'}
+score ${score}   hits ${nHit}/${nShots}
+cart ${c.n}  ${c.v} m/s  zero 100 m   mag ${mag}/${MAGSIZE}${reloadT>0?' [RELOADING]':''}
+dial elev ${(dE*0.25).toFixed(2)} MOA  wind ${(dW*0.25).toFixed(2)} MOA
+scope ${ZOOM}x  breath ${'|'.repeat(Math.round(breath*10))}
+wind ${ws.toFixed(1)} m/s from ${clk} o\u2019clock (gusting)
+air ${env.tempC.toFixed(0)} C  RH ${(env.hum*100)|0}%  density ${(airDensity()*100).toFixed(0)}%
+laser ${lased}
+> ${report}`;
+}
+addEventListener('keydown',e=>{
+  const k=e.code, rp=['BracketLeft','BracketRight','Semicolon','Quote'].includes(k);
+  if(e.repeat&&!rp) return;
+  if(k>='Digit1'&&k<='Digit4'){ci=+k.slice(5)-1;dE=dW=0;solveZero();report='cartridge '+CART[ci].n;}
+  else if(k==='BracketRight')dE++; else if(k==='BracketLeft')dE--; else if(k==='Quote')dW++; else if(k==='Semicolon')dW--;
+  else if(k==='Digit0')dE=dW=0; else if(k==='KeyR')lase(); else if(k==='Space')fire(); else if(k==='KeyQ')setZoom(ZOOM>1?1:zoomLvl);
+  else if(k==='KeyP'){PHOS=!PHOS;report=PHOS?'phosphor monitor ON':'color monitor ON';}
+  else if(k==='KeyF'&&reloadT<=0&&mag<MAGSIZE){reloadT=2.2;report='RELOADING...';tone(240,0.07,0.18);setTimeout(()=>tone(300,0.07,0.18),400);}
+});
+canvas.addEventListener('mousedown',e=>{
+  if(document.pointerLockElement!==canvas){canvas.requestPointerLock();return;}
+  if(e.button===0)fire(); else if(e.button===2)setZoom(ZOOM>1?1:zoomLvl);
+});
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('wheel',e=>{const L=[3,6,12,18]; let i=L.indexOf(zoomLvl); i=Math.max(0,Math.min(3,i+(e.deltaY<0?1:-1))); zoomLvl=L[i]; if(ZOOM>1)setZoom(zoomLvl);});
+solveZero(); newRequest();
+
 function render(){
-  horizonRow = Math.round(BASE_HORIZON - player.pitch * (ROWS*1.35));
+  horizonRow = Math.round(BASE_HORIZON + player.pitch * VK * ZOOM);
 
   bufChar.fill(' ');
   bufColor.fill('#000');
@@ -570,7 +800,7 @@ function render(){
     for(let col=0; col<COLS; col++){
       const ch = bufChar[row*COLS+col];
       if(ch !== ' '){
-        const color = bufColor[row*COLS+col];
+        const color = PHOS?phos(bufColor[row*COLS+col]):bufColor[row*COLS+col];
         if(color !== lastColor){
           ctx.fillStyle = color;
           lastColor = color;
@@ -580,8 +810,8 @@ function render(){
     }
   }
 
-  // Draw dynamically scaled sprites on top
   drawSpritesOverlay();
+  drawBallistics();
 }
 
 let last = performance.now();
@@ -592,15 +822,10 @@ function frame(now){
   last = now;
   updatePlayer(dt);
   updateSprites(dt);
+  updateBallistics(dt);
   render();
   
-  hud.textContent =
-`ASCII CITY (TOKYO METROPOLIS)
-pos      (${player.x.toFixed(1)}, ${player.y.toFixed(1)})
-district ${getDistrict(Math.floor(player.x), Math.floor(player.y)).toUpperCase()}
-ang      ${(player.angle*180/Math.PI).toFixed(0)}deg
-pitch    ${(player.pitch*180/Math.PI).toFixed(0)}deg
-fps      ${(1/dt).toFixed(0)}`;
+  hud.textContent = hudText();
 
   requestAnimationFrame(frame);
 }
@@ -610,4 +835,3 @@ requestAnimationFrame(frame);
 </script>
 </body>
 </html>
-Displaying ASCICITY.html.
